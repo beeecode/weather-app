@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sky Cast | Weather Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation (Hidden in mobile/desktop as per image, but following common dashboard patterns if needed. Image shows a top nav mainly) -->
+
+        <header class="navbar">
+            <div class="nav-left">
+                <button class="menu-btn"><i data-lucide="menu"></i></button>
+                <h1 class="logo">Sky Cast</h1>
+                <div class="current-city">
+                    <i data-lucide="map-pin"></i>
+                    <span id="location-display">Kyiv, Ukraine</span>
+                </div>
+            </div>
+
+            <div class="nav-center">
+                <div class="search-bar">
+                    <i data-lucide="search"></i>
+                    <input type="text" id="search-input" placeholder="Search Location">
+                    <button id="geo-btn"><i data-lucide="locate"></i></button>
+                </div>
+            </div>
+
+            <div class="nav-right">
+                <button id="theme-toggle" class="btn-toggle">
+                    <i data-lucide="sun" class="sun-icon"></i>
+                    <span class="toggle-text">Light</span>
+                </button>
+                <div class="nav-icons">
+                    <button class="icon-btn"><i data-lucide="bell"></i></button>
+                    <button class="icon-btn"><i data-lucide="settings"></i></button>
+                </div>
+                <div class="user-profile">
+                    <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Den" alt="User Profile" class="avatar">
+                    <span class="username">Den Mitchel</span>
+                    <i data-lucide="chevron-down"></i>
+                </div>
+            </div>
+        </header>
+
+        <main class="dashboard">
+            <!-- Left Side: Main Weather Info -->
+            <section class="main-content">
+                <!-- Current Weather Large Card -->
+                <div class="card weather-hero">
+                    <div class="hero-header">
+                        <span class="card-label">Current Weather</span>
+                        <div class="unit-toggle">
+                            <span id="current-time">2:59PM</span>
+                            <div class="dropdown">
+                                <span>Fahrenheit</span>
+                                <i data-lucide="chevron-down"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="hero-body">
+                        <div class="weather-brief">
+                            <div class="icon-large">
+                                <img src="https://openweathermap.org/img/wn/10d@4x.png" alt="weather icon"
+                                    id="main-weather-icon">
+                            </div>
+                            <div class="temp-container">
+                                <h2 class="temp-large"><span id="temp-value">12</span>°</h2>
+                                <div class="condition-meta">
+                                    <span id="weather-condition" class="condition-text">Rainy</span>
+                                    <span class="feels-like">Feels Like <span id="feels-like-value">35</span>°</span>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="weather-summary" id="weather-summary">
+                            There will be mostly sunny skies. The high will be 35°
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Weather Metrics Grid -->
+                <div class="metrics-grid">
+                    <div class="card metric-card">
+                        <div class="metric-icon"><i data-lucide="cloud-rain"></i></div>
+                        <div class="metric-info">
+                            <span class="metric-label">Air Quality</span>
+                            <span class="metric-value" id="air-quality-val">156</span>
+                        </div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-icon"><i data-lucide="wind"></i></div>
+                        <div class="metric-info">
+                            <span class="metric-label">Wind</span>
+                            <span class="metric-value" id="wind-speed">1 mph</span>
+                        </div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-icon"><i data-lucide="droplets"></i></div>
+                        <div class="metric-info">
+                            <span class="metric-label">Humidity</span>
+                            <span class="metric-value" id="humidity-val">54%</span>
+                        </div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-icon"><i data-lucide="eye"></i></div>
+                        <div class="metric-info">
+                            <span class="metric-label">Visibility</span>
+                            <span class="metric-value" id="visibility-val">3mi</span>
+                        </div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-icon"><i data-lucide="gauge"></i></div>
+                        <div class="metric-info">
+                            <span class="metric-label">Pressure</span>
+                            <span class="metric-value" id="pressure-val">27.65 in</span>
+                        </div>
+                    </div>
+                    <div class="card metric-card">
+                        <div class="metric-icon"><i data-lucide="thermometer"></i></div>
+                        <div class="metric-info">
+                            <span class="metric-label">UV Index</span>
+                            <span class="metric-value" id="uv-index-val">2</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sun & Moon Summary -->
+                <div class="card sun-moon-card">
+                    <h3>Sun & Moon Summary</h3>
+                    <div class="astro-grid">
+                        <div class="astro-item">
+                            <div class="astro-header">
+                                <i data-lucide="sun"></i>
+                                <div>
+                                    <span class="label">Max UV Index</span>
+                                    <span class="value" id="astro-sun-val">2</span>
+                                </div>
+                            </div>
+                            <div class="astro-visual">
+                                <span class="time start" id="sunrise-time">5:43 AM</span>
+                                <div class="arc-container">
+                                    <svg viewBox="0 0 100 50">
+                                        <path d="M 10 45 A 40 40 0 0 1 90 45" stroke="#eee" stroke-width="2" fill="none"
+                                            stroke-dasharray="125" />
+                                        <path id="sun-arc" d="M 10 45 A 40 40 0 0 1 90 45" stroke="var(--accent-orange)"
+                                            stroke-width="3" fill="none" stroke-dasharray="125"
+                                            stroke-dashoffset="125" />
+                                        <circle cx="10" cy="45" r="3" fill="var(--accent-orange)" id="sun-dot" />
+                                    </svg>
+                                </div>
+                                <span class="time end" id="sunset-time">9:13 PM</span>
+                            </div>
+                        </div>
+
+                        <div class="astro-item">
+                            <div class="astro-header">
+                                <i data-lucide="moon"></i>
+                                <div>
+                                    <span class="label">Air Quality</span>
+                                    <span class="value" id="astro-moon-val">196</span>
+                                </div>
+                            </div>
+                            <div class="astro-visual">
+                                <span class="time start" id="moonrise-time">7:15 PM</span>
+                                <div class="arc-container">
+                                    <svg viewBox="0 0 100 50">
+                                        <path d="M 10 45 A 40 40 0 0 1 90 45" stroke="#eee" stroke-width="2" fill="none"
+                                            stroke-dasharray="125" />
+                                        <path id="moon-arc" d="M 10 45 A 40 40 0 0 1 90 45" stroke="var(--accent-blue)"
+                                            stroke-width="3" fill="none" stroke-dasharray="125"
+                                            stroke-dashoffset="125" />
+                                        <circle cx="10" cy="45" r="3" fill="var(--accent-blue)" id="moon-dot" />
+                                    </svg>
+                                </div>
+                                <span class="time end" id="moonset-time">4:13 AM</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Side: Forecast Panel -->
+            <aside class="forecast-panel">
+                <div class="forecast-header">
+                    <div class="tabs">
+                        <button class="tab-btn active" data-tab="today">Today</button>
+                        <button class="tab-btn" data-tab="tomorrow">Tomorrow</button>
+                        <button class="tab-btn" data-tab="10days">10 Days</button>
+                    </div>
+                    <button class="btn-secondary">See Monthly Cast</button>
+                </div>
+
+                <div class="forecast-list" id="forecast-list">
+                    <!-- Sample Item -->
+                    <div class="forecast-item">
+                        <div class="item-time-info">
+                            <img src="https://openweathermap.org/img/wn/11d.png" alt="storm" class="small-icon">
+                            <div>
+                                <span class="hour">10AM</span>
+                                <span class="condition">Lightning</span>
+                            </div>
+                        </div>
+                        <div class="divider"></div>
+                        <div class="item-temp">
+                            <span class="temp">12°C</span>
+                        </div>
+                        <div class="item-stats">
+                            <span>Wind: 70 km</span>
+                            <span>Humidity: 79%</span>
+                        </div>
+                    </div>
+                    <!-- More items will be generated by JS -->
+                </div>
+                <div class="forecast-scroll-indicator">
+                    <i data-lucide="chevron-down"></i>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+    </script>
+</body>
+
+</html>
