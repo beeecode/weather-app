@@ -1,417 +1,421 @@
-/**
- * Sky Cast Weather App - Core Logic
- * Using Open-Meteo API for real-time weather data.
- */
 
-const App = (() => {
-    // State management
-    const State = {
-        city: 'Kyiv',
-        coords: { lat: 50.4501, lon: 30.5234 },
-        units: 'metric',
-        theme: 'light',
-        weatherData: null,
-        forecastTab: 'today',
-        utcOffset: 0 // Store UTC offset in seconds
-    };
+// ===== STATE =====
+let API_KEY = localStorage.getItem('skycast_key') || '';
+let unit = localStorage.getItem('skycast_unit') || 'metric';
+let theme = localStorage.getItem('skycast_theme') || 'dark';
+let activeTab = 'hourly';
+let currentCity = 'Lagos';
+let forecastData = null;
 
-    // DOM Elements Cache
-    const UI = {
-        searchInput: document.getElementById('search-input'),
-        locationDisplay: document.getElementById('location-display'),
-        tempValue: document.getElementById('temp-value'),
-        weatherCondition: document.getElementById('weather-condition'),
-        feelsLike: document.getElementById('feels-like-value'),
-        weatherSummary: document.getElementById('weather-summary'),
-        currentTime: document.getElementById('current-time'),
-        forecastList: document.getElementById('forecast-list'),
-        themeToggle: document.getElementById('theme-toggle'),
-        metrics: {
-            wind: document.getElementById('wind-speed'),
-            humidity: document.getElementById('humidity-val'),
-            visibility: document.getElementById('visibility-val'),
-            pressure: document.getElementById('pressure-val'),
-            uv: document.getElementById('uv-index-val'),
-            aqi: document.getElementById('air-quality-val'),
-            astroSun: document.getElementById('astro-sun-val'),
-            astroMoon: document.getElementById('astro-moon-val'),
-            sunrise: document.getElementById('sunrise-time'),
-            sunset: document.getElementById('sunset-time'),
-            moonrise: document.getElementById('moonrise-time'),
-            moonset: document.getElementById('moonset-time')
-        },
-        geoBtn: document.getElementById('geo-btn'),
-        unitDropdown: document.querySelector('.unit-toggle .dropdown'),
-        unitText: document.querySelector('.unit-toggle .dropdown span'),
-        menuBtn: document.querySelector('.menu-btn')
-    };
+// ===== DEMO DATA =====
+const DEMO = {
+    city: 'Lagos, Nigeria',
+    temp: 32, feels: 36, condition: 'Partly Cloudy', icon: '02d',
+    humidity: 78, wind: 14, visibility: 8, pressure: 1012, cloud: 40,
+    sunrise: '06:12', sunset: '19:08',
+    moonrise: '20:30', moonset: '07:15',
+    hourly: [
+        { time: 'Now', icon: '02d', cond: 'Partly Cloudy', temp: 32, wind: 14, humidity: 78 },
+        { time: '1PM', icon: '01d', cond: 'Sunny', temp: 33, wind: 12, humidity: 72 },
+        { time: '2PM', icon: '01d', cond: 'Sunny', temp: 34, wind: 11, humidity: 70 },
+        { time: '3PM', icon: '02d', cond: 'Partly Cloudy', temp: 33, wind: 13, humidity: 74 },
+        { time: '4PM', icon: '03d', cond: 'Cloudy', temp: 31, wind: 16, humidity: 80 },
+        { time: '5PM', icon: '10d', cond: 'Light Rain', temp: 29, wind: 18, humidity: 85 },
+        { time: '6PM', icon: '10d', cond: 'Rain', temp: 28, wind: 20, humidity: 88 },
+        { time: '7PM', icon: '09d', cond: 'Showers', temp: 27, wind: 17, humidity: 90 },
+        { time: '8PM', icon: '04n', cond: 'Overcast', temp: 26, wind: 14, humidity: 87 },
+        { time: '9PM', icon: '03n', cond: 'Cloudy', temp: 25, wind: 12, humidity: 85 },
+    ],
+    daily: [
+        { time: 'Today', icon: '02d', cond: 'Partly Cloudy', high: 34, low: 25, wind: 14, humidity: 78 },
+        { time: 'Mon', icon: '10d', cond: 'Rain', high: 30, low: 24, wind: 20, humidity: 88 },
+        { time: 'Tue', icon: '01d', cond: 'Sunny', high: 35, low: 26, wind: 10, humidity: 65 },
+        { time: 'Wed', icon: '02d', cond: 'Partly Cloudy', high: 33, low: 25, wind: 13, humidity: 72 },
+        { time: 'Thu', icon: '11d', cond: 'Thunderstorm', high: 28, low: 23, wind: 28, humidity: 92 },
+        { time: 'Fri', icon: '01d', cond: 'Sunny', high: 36, low: 27, wind: 9, humidity: 60 },
+        { time: 'Sat', icon: '03d', cond: 'Cloudy', high: 31, low: 24, wind: 15, humidity: 75 },
+    ],
+    cities: [
+        { temp: 32, icon: '02d' }, { temp: 18, icon: '03d' }, { temp: 8, icon: '10d' }, { temp: 38, icon: '01d' }
+    ]
+};
 
-    /**
-     * Fetch weather and air quality data
-     */
-    async function fetchWeather(lat, lon) {
-        try {
-            // Consolidated Fetch: Weather + Air Quality + Astronomy
-            // Note: Open-Meteo provides sunrise/sunset in the main forecast API
-            const response = await fetch(
-                `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,pressure_msl,wind_speed_10m,visibility&hourly=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset&timezone=auto${State.units === 'imperial' ? '&temperature_unit=fahrenheit&wind_speed_unit=mph' : ''}`
-            );
-            const weatherData = await response.json();
-
-            // Fetch Air Quality separately as it's on a different subdomain
-            const aqResponse = await fetch(
-                `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=us_aqi,pm2_5,pm10&timezone=auto`
-            );
-            const aqData = await aqResponse.json();
-
-            State.weatherData = {
-                ...weatherData,
-                air_quality: aqData.current,
-                astronomy: {
-                    sunrise: weatherData.daily.sunrise,
-                    sunset: weatherData.daily.sunset,
-                    // Note: Open-Meteo doesn't have moonrise in the main API yet, 
-                    // we'll fallback or hide it if it's not critical, 
-                    // but for now let's keep the structure consistent.
-                    moonrise: weatherData.daily.sunrise.map(() => ""),
-                    moonset: weatherData.daily.sunset.map(() => "")
-                },
-                utc_offset_seconds: weatherData.utc_offset_seconds
-            };
-            State.utcOffset = weatherData.utc_offset_seconds;
-
-            updateUI();
-        } catch (error) {
-            console.error("Failed to fetch data:", error);
-        }
+// ===== INIT =====
+document.addEventListener('DOMContentLoaded', () => {
+    applyTheme(theme);
+    applyUnit(unit);
+    startClock();
+    if (API_KEY) {
+        document.getElementById('apiBanner').classList.add('hidden');
+        loadWeather(currentCity);
+    } else {
+        document.getElementById('loadingOverlay').classList.add('hidden');
     }
+    setupListeners();
+});
 
-    /**
-     * Search for a city name and get coordinates
-     */
-    async function searchCity(query) {
-        try {
-            const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${query}&count=1&language=en&format=json`);
-            const data = await response.json();
-            if (data.results && data.results.length > 0) {
-                const result = data.results[0];
-                State.city = result.name;
-                State.coords = { lat: result.latitude, lon: result.longitude };
-
-                // Construct Display Name
-                const locationText = result.admin1 ? `${result.name}, ${result.admin1}, ${result.country_code.toUpperCase()}` : `${result.name}, ${result.country}`;
-                UI.locationDisplay.textContent = locationText;
-
-                await fetchWeather(result.latitude, result.longitude);
-            } else {
-                alert("City not found");
-            }
-        } catch (error) {
-            console.error("Geocoding failed:", error);
-        }
-    }
-
-    /**
-     * Map Weather Code to Human Readable Condition and Icon
-     */
-    /**
-     * Helper to get current time at target location
-     */
-    function getTargetTime() {
-        if (!State.weatherData) return new Date();
+// ===== CLOCK =====
+function startClock() {
+    function tick() {
         const now = new Date();
-        // Use getTime() which is UTC-based, add target offset in ms
-        const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
-        return new Date(utcMs + (State.utcOffset * 1000));
+        document.getElementById('navTime2').textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    }
+    tick(); setInterval(tick, 1000);
+}
+
+// ===== LISTENERS =====
+function setupListeners() {
+    // Search
+    const si = document.getElementById('searchInput');
+    si.addEventListener('keydown', e => { if (e.key === 'Enter' && si.value.trim()) { searchCity(si.value.trim()); si.value = ''; } });
+
+    // Geo
+    document.getElementById('geoBtn').addEventListener('click', () => {
+        if (!navigator.geolocation) { showError('Geolocation not supported'); return; }
+        navigator.geolocation.getCurrentPosition(pos => {
+            const { latitude: lat, longitude: lon } = pos.coords;
+            if (API_KEY) loadWeatherCoords(lat, lon);
+            else { showError('Enter API key first'); }
+        }, () => showError('Location access denied'));
+    });
+
+    // Theme
+    document.getElementById('themeBtn').addEventListener('click', () => {
+        theme = theme === 'dark' ? 'light' : 'dark';
+        applyTheme(theme);
+        localStorage.setItem('skycast_theme', theme);
+    });
+
+    // Units
+    document.querySelectorAll('.unit-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            unit = btn.dataset.unit;
+            applyUnit(unit);
+            localStorage.setItem('skycast_unit', unit);
+            if (API_KEY) loadWeather(currentCity);
+            else if (forecastData === 'demo') renderDemo();
+        });
+    });
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            activeTab = btn.dataset.tab;
+            if (forecastData) renderForecast(forecastData);
+        });
+    });
+}
+
+// ===== API KEY =====
+function saveApiKey() {
+    const k = document.getElementById('apiKeyInput').value.trim();
+    if (!k) { showError('Please enter an API key'); return; }
+    API_KEY = k;
+    localStorage.setItem('skycast_key', k);
+    document.getElementById('apiBanner').classList.add('hidden');
+    loadWeather(currentCity);
+}
+
+function useDemo() {
+    document.getElementById('apiBanner').classList.add('hidden');
+    forecastData = 'demo';
+    renderDemo();
+}
+
+// ===== WEATHER FETCH =====
+async function loadWeather(city) {
+    showLoading(true);
+    try {
+        const u = unit;
+        const [cur, fore] = await Promise.all([
+            fetch(`https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&units=${u}&appid=${API_KEY}`),
+            fetch(`https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(city)}&units=${u}&appid=${API_KEY}`)
+        ]);
+        if (!cur.ok) throw new Error('City not found or invalid API key');
+        const cd = await cur.json();
+        const fd = await fore.json();
+        currentCity = city;
+        forecastData = { cur: cd, fore: fd };
+        renderCurrent(cd);
+        renderForecast({ cur: cd, fore: fd });
+        loadCities();
+    } catch (e) {
+        showError(e.message);
+    } finally {
+        showLoading(false);
+    }
+}
+
+async function loadWeatherCoords(lat, lon) {
+    showLoading(true);
+    try {
+        const u = unit;
+        const [cur, fore] = await Promise.all([
+            fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=${u}&appid=${API_KEY}`),
+            fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&units=${u}&appid=${API_KEY}`)
+        ]);
+        if (!cur.ok) throw new Error('Could not get weather for location');
+        const cd = await cur.json();
+        const fd = await fore.json();
+        currentCity = cd.name;
+        forecastData = { cur: cd, fore: fd };
+        renderCurrent(cd);
+        renderForecast({ cur: cd, fore: fd });
+        loadCities();
+    } catch (e) { showError(e.message); } finally { showLoading(false); }
+}
+
+async function loadCities() {
+    const cities = ['Lagos', 'London', 'New York', 'Dubai'];
+    cities.forEach(async (c, i) => {
+        try {
+            const r = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(c)}&units=${unit}&appid=${API_KEY}`);
+            if (!r.ok) return;
+            const d = await r.json();
+            const el = document.getElementById('city-temp-' + i);
+            const ic = document.getElementById('city-icon-' + i);
+            if (el) el.textContent = Math.round(d.main.temp) + '°';
+            if (ic) { ic.src = `https://openweathermap.org/img/wn/${d.weather[0].icon}.png`; ic.style.opacity = 1; }
+        } catch (e) { }
+    });
+}
+
+function searchCity(city) {
+    if (API_KEY) loadWeather(city);
+    else if (forecastData === 'demo') { document.getElementById('navLocation').textContent = city + ' (Demo)'; }
+    else showError('Enter API key or use Demo mode first');
+}
+
+// ===== RENDER CURRENT =====
+function renderCurrent(d) {
+    const sym = unit === 'metric' ? '°C' : '°F';
+    const temp = Math.round(d.main.temp);
+    const feels = Math.round(d.main.feels_like);
+    const cond = d.weather[0].description;
+    const icon = d.weather[0].icon;
+
+    document.getElementById('navLocation').textContent = d.name + ', ' + d.sys.country;
+    document.getElementById('heroTemp').textContent = temp + '°';
+    document.getElementById('heroCondition').textContent = capitalize(cond);
+    document.getElementById('heroFeels').textContent = `Feels like ${feels}°`;
+    document.getElementById('heroHumidity').textContent = d.main.humidity + '% humidity';
+    document.getElementById('heroWind').textContent = Math.round(d.wind.speed) + (unit === 'metric' ? ' m/s' : ' mph') + ' wind';
+    document.getElementById('heroDate').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    document.getElementById('heroSummary').textContent = `${capitalize(cond)} with ${d.main.humidity}% humidity. High of ${Math.round(d.main.temp_max)}°, low of ${Math.round(d.main.temp_min)}°.`;
+
+    const img = document.getElementById('heroIcon');
+    img.src = `https://openweathermap.org/img/wn/${icon}@4x.png`;
+    img.style.opacity = 1;
+
+    // bg
+    setHeroBg(icon);
+
+    // metrics
+    document.getElementById('mHumidity').textContent = d.main.humidity + '%';
+    document.getElementById('mHumidityBar').style.width = d.main.humidity + '%';
+    const ws = Math.round(unit === 'metric' ? d.wind.speed * 3.6 : d.wind.speed);
+    document.getElementById('mWind').textContent = ws + (unit === 'metric' ? ' km/h' : ' mph');
+    document.getElementById('mWindBar').style.width = Math.min(ws / 100 * 100, 100) + '%';
+    const vis = Math.round(d.visibility / 1000);
+    document.getElementById('mVisibility').textContent = vis + ' km';
+    document.getElementById('mVisibilityBar').style.width = Math.min(vis / 10 * 100, 100) + '%';
+    document.getElementById('mPressure').textContent = d.main.pressure + ' hPa';
+    document.getElementById('mPressureBar').style.width = Math.min((d.main.pressure - 980) / 60 * 100, 100) + '%';
+    document.getElementById('mFeels').textContent = feels + '°';
+    document.getElementById('mFeelsBar').style.width = Math.min((feels + 20) / 80 * 100, 100) + '%';
+    document.getElementById('mCloud').textContent = d.clouds.all + '%';
+    document.getElementById('mCloudBar').style.width = d.clouds.all + '%';
+
+    // sun/moon
+    const sr = new Date(d.sys.sunrise * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const ss = new Date(d.sys.sunset * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+    document.getElementById('smSun').textContent = sr + ' / ' + ss;
+    document.getElementById('sunriseTime').textContent = sr;
+    document.getElementById('sunsetTime').textContent = ss;
+    animateArc('sunArc', 'sunDot', d.sys.sunrise, d.sys.sunset, '#FBBF24');
+    document.getElementById('smMoon').textContent = 'N/A';
+    document.getElementById('moonriseTime').textContent = '--';
+    document.getElementById('moonsetTime').textContent = '--';
+}
+
+// ===== RENDER FORECAST =====
+function renderForecast(data) {
+    const body = document.getElementById('forecastBody');
+    body.innerHTML = '';
+    if (data === 'demo') return;
+    const { fore } = data;
+    let items = [];
+
+    if (activeTab === 'hourly') {
+        items = fore.list.slice(0, 10).map(f => ({
+            time: new Date(f.dt * 1000).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
+            icon: f.weather[0].icon,
+            cond: capitalize(f.weather[0].description),
+            temp: Math.round(f.main.temp),
+            wind: Math.round(f.wind.speed * (unit === 'metric' ? 3.6 : 1)),
+            humidity: f.main.humidity,
+            isDaily: false
+        }));
+    } else {
+        // Group by day
+        const days = {};
+        fore.list.forEach(f => {
+            const d = new Date(f.dt * 1000).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+            if (!days[d]) days[d] = [];
+            days[d].push(f);
+        });
+        items = Object.entries(days).slice(0, 7).map(([day, arr]) => ({
+            time: day,
+            icon: arr[Math.floor(arr.length / 2)].weather[0].icon,
+            cond: capitalize(arr[Math.floor(arr.length / 2)].weather[0].description),
+            high: Math.round(Math.max(...arr.map(a => a.main.temp_max))),
+            low: Math.round(Math.min(...arr.map(a => a.main.temp_min))),
+            wind: Math.round(arr.reduce((s, a) => s + a.wind.speed, 0) / arr.length * (unit === 'metric' ? 3.6 : 1)),
+            humidity: Math.round(arr.reduce((s, a) => s + a.main.humidity, 0) / arr.length),
+            isDaily: true
+        }));
     }
 
-    function getWeatherDesc(code) {
-        const mapping = {
-            0: { text: 'Clear Sky', icon: '01d' },
-            1: { text: 'Mainly Clear', icon: '02d' },
-            2: { text: 'Partly Cloudy', icon: '03d' },
-            3: { text: 'Overcast', icon: '04d' },
-            45: { text: 'Foggy', icon: '50d' },
-            48: { text: 'Rime Fog', icon: '50d' },
-            51: { text: 'Light Drizzle', icon: '09d' },
-            53: { text: 'Drizzle', icon: '09d' },
-            55: { text: 'Heavy Drizzle', icon: '09d' },
-            61: { text: 'Light Rain', icon: '10d' },
-            63: { text: 'Rainy', icon: '10d' },
-            65: { text: 'Heavy Rain', icon: '10d' },
-            71: { text: 'Light Snow', icon: '13d' },
-            73: { text: 'Snowy', icon: '13d' },
-            75: { text: 'Heavy Snow', icon: '13d' },
-            77: { text: 'Snow Grains', icon: '13d' },
-            80: { text: 'Showers', icon: '09d' },
-            81: { text: 'Heavy Showers', icon: '09d' },
-            82: { text: 'Violent Showers', icon: '09d' },
-            85: { text: 'Snow Showers', icon: '13d' },
-            86: { text: 'Heavy Snow Showers', icon: '13d' },
-            95: { text: 'Thunderstorm', icon: '11d' },
-            96: { text: 'Storm with Hail', icon: '11d' },
-            99: { text: 'Severe Storm', icon: '11d' }
-        };
-        return mapping[code] || { text: 'Cloudy', icon: '03d' };
-    }
-
-    /**
-     * Update Dashboard UI
-     */
-    function updateUI() {
-        const { current, daily, air_quality } = State.weatherData;
-        const condition = getWeatherDesc(current.weather_code);
-
-        // Update Hero Card
-        const unitLabel = State.units === 'metric' ? 'C' : 'F';
-        UI.tempValue.textContent = Math.round(current.temperature_2m);
-        UI.weatherCondition.textContent = condition.text;
-        UI.feelsLike.textContent = Math.round(current.apparent_temperature);
-        document.getElementById('main-weather-icon').src = `https://openweathermap.org/img/wn/${condition.icon}@4x.png`;
-        UI.weatherSummary.textContent = `High today is ${Math.round(daily.temperature_2m_max?.[0] || 0)}°${unitLabel}. Low is ${Math.round(daily.temperature_2m_min?.[0] || 0)}°${unitLabel}.`;
-
-        // Update Metrics
-        // Update Metrics
-        UI.metrics.wind.textContent = `${current.wind_speed_10m} ${State.units === 'metric' ? 'km/h' : 'mph'}`;
-        UI.metrics.humidity.textContent = `${current.relative_humidity_2m}%`;
-        UI.metrics.visibility.textContent = `${(current.visibility / 1000).toFixed(1)} ${State.units === 'metric' ? 'km' : 'mi'}`;
-        UI.metrics.pressure.textContent = `${current.pressure_msl} hPa`;
-        UI.metrics.uv.textContent = daily.uv_index_max?.[0] || 'N/A';
-
-        // Update Air Quality & Astro Metrics
-        if (air_quality) {
-            UI.metrics.aqi.textContent = air_quality.us_aqi;
-            UI.metrics.astroMoon.textContent = air_quality.us_aqi;
-        }
-        UI.metrics.astroSun.textContent = daily.uv_index_max?.[0] || 'N/A';
-
-        // Update Sun & Moon Summary
-        if (State.weatherData.astronomy) {
-            updateAstroSection(State.weatherData.astronomy);
-        }
-
-        // Update Time
-        const targetNow = getTargetTime();
-        UI.currentTime.textContent = targetNow.toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true,
-            timeZone: 'UTC' // We've already manually applied the offset
-        });
-
-        renderForecast();
-    }
-
-    /**
-     * Update Sun and Moon Visuals
-     */
-    function updateAstroSection(daily) {
-        const now = new Date();
-
-        // Helper to update individual arc
-        const updateArc = (type, startStr, endStr) => {
-            const start = new Date(startStr);
-            const end = new Date(endStr);
-            const arc = document.getElementById(`${type}-arc`);
-            const dot = document.getElementById(`${type}-dot`);
-
-            // Update time labels
-            const formatTime = (date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'UTC' });
-
-            if (type === 'sun') {
-                UI.metrics.sunrise.textContent = formatTime(start);
-                UI.metrics.sunset.textContent = formatTime(end);
-            } else {
-                UI.metrics.moonrise.textContent = formatTime(start);
-                UI.metrics.moonset.textContent = formatTime(end);
+    items.forEach(item => {
+        const el = document.createElement('div');
+        el.className = 'forecast-item';
+        el.innerHTML = `
+      <img src="https://openweathermap.org/img/wn/${item.icon}.png" class="f-icon" alt="">
+      <div class="f-time">${item.time}</div>
+      <div class="f-cond">${item.cond}</div>
+      ${item.isDaily
+                ? `<div class="f-temp">${item.high}°<span style="color:var(--muted);font-size:11px;margin-left:4px">${item.low}°</span></div>`
+                : `<div class="f-temp">${item.temp}°</div>`
             }
+      <div class="f-detail">${item.wind}${unit === 'metric' ? 'km/h' : 'mph'} · ${item.humidity}%</div>
+    `;
+        body.appendChild(el);
+    });
+}
 
-            // Calculate progress using target local time
-            const targetNow = getTargetTime();
-            // Since API returns times already adjusted for local timezone, we treat them as local
-            // However, to compare "now" with these strings, we should consistently use timestamps
+// ===== DEMO RENDER =====
+function renderDemo() {
+    const d = DEMO;
+    document.getElementById('navLocation').textContent = d.city + ' (Demo)';
+    document.getElementById('heroTemp').textContent = d.temp + (unit === 'metric' ? '°C' : '°F');
+    document.getElementById('heroCondition').textContent = d.condition;
+    document.getElementById('heroFeels').textContent = `Feels like ${d.feels}°`;
+    document.getElementById('heroHumidity').textContent = d.humidity + '% humidity';
+    document.getElementById('heroWind').textContent = d.wind + ' km/h wind';
+    document.getElementById('heroDate').textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    document.getElementById('heroSummary').textContent = `${d.condition} skies with ${d.humidity}% humidity. High of ${d.temp + 2}°, low of 25°.`;
+    const img = document.getElementById('heroIcon');
+    img.src = `https://openweathermap.org/img/wn/${d.icon}@4x.png`;
+    img.style.opacity = 1;
+    setHeroBg(d.icon);
 
-            const total = end.getTime() - start.getTime();
-            const progress = (targetNow.getTime() - start.getTime()) / total;
+    document.getElementById('mHumidity').textContent = d.humidity + '%';
+    document.getElementById('mHumidityBar').style.width = d.humidity + '%';
+    document.getElementById('mWind').textContent = d.wind + ' km/h';
+    document.getElementById('mWindBar').style.width = Math.min(d.wind, 100) + '%';
+    document.getElementById('mVisibility').textContent = d.visibility + ' km';
+    document.getElementById('mVisibilityBar').style.width = Math.min(d.visibility / 10 * 100, 100) + '%';
+    document.getElementById('mPressure').textContent = d.pressure + ' hPa';
+    document.getElementById('mPressureBar').style.width = '60%';
+    document.getElementById('mFeels').textContent = d.feels + '°';
+    document.getElementById('mFeelsBar').style.width = '70%';
+    document.getElementById('mCloud').textContent = d.cloud + '%';
+    document.getElementById('mCloudBar').style.width = d.cloud + '%';
 
-            if (progress >= 0 && progress <= 1) {
-                const dashOffset = 125 * (1 - progress);
-                arc.style.strokeDashoffset = dashOffset;
+    document.getElementById('smSun').textContent = d.sunrise + ' / ' + d.sunset;
+    document.getElementById('sunriseTime').textContent = d.sunrise;
+    document.getElementById('sunsetTime').textContent = d.sunset;
+    document.getElementById('smMoon').textContent = d.moonrise + ' / ' + d.moonset;
+    document.getElementById('moonriseTime').textContent = d.moonrise;
+    document.getElementById('moonsetTime').textContent = d.moonset;
 
-                // Dot position (Angle from PI to 0)
-                const angle = Math.PI - (progress * Math.PI);
-                const x = 50 + 40 * Math.cos(angle);
-                const y = 45 - 40 * Math.sin(angle);
-                dot.setAttribute('cx', x);
-                dot.setAttribute('cy', y);
-            } else {
-                arc.style.strokeDashoffset = 125;
-                dot.setAttribute('cx', progress < 0 ? 10 : 90);
-                dot.setAttribute('cy', 45);
+    // forecast
+    const body = document.getElementById('forecastBody');
+    body.innerHTML = '';
+    const items = activeTab === 'hourly' ? d.hourly : d.daily;
+    items.forEach(item => {
+        const el = document.createElement('div');
+        el.className = 'forecast-item';
+        el.innerHTML = `
+      <img src="https://openweathermap.org/img/wn/${item.icon}.png" class="f-icon" alt="">
+      <div class="f-time">${item.time}</div>
+      <div class="f-cond">${item.cond}</div>
+      ${activeTab === 'daily'
+                ? `<div class="f-temp">${item.high}°<span style="color:var(--muted);font-size:11px;margin-left:4px">${item.low}°</span></div>`
+                : `<div class="f-temp">${item.temp}°</div>`
             }
-        };
+      <div class="f-detail">${item.wind} km/h · ${item.humidity}%</div>
+    `;
+        body.appendChild(el);
+    });
 
-        if (daily.sunrise?.[0] && daily.sunset?.[0]) {
-            updateArc('sun', daily.sunrise[0], daily.sunset[0]);
-        }
-        if (daily.moonrise?.[0] && daily.moonset?.[0]) {
-            updateArc('moon', daily.moonrise[0], daily.moonset[0]);
-        }
-    }
+    // cities demo
+    d.cities.forEach((c, i) => {
+        const el = document.getElementById('city-temp-' + i);
+        const ic = document.getElementById('city-icon-' + i);
+        if (el) el.textContent = c.temp + '°';
+        if (ic) { ic.src = `https://openweathermap.org/img/wn/${c.icon}.png`; ic.style.opacity = 1; }
+    });
 
-    /**
-     * Render Hourly Forecast List
-     */
-    function renderForecast() {
-        if (!State.weatherData) return;
-        UI.forecastList.innerHTML = '';
-        const { hourly, daily } = State.weatherData;
+    showLoading(false);
+}
 
-        if (State.forecastTab === '10days') {
-            // Render 10-day forecast (using daily data)
-            for (let i = 0; i < daily.time.length; i++) {
-                const date = new Date(daily.time[i]);
-                const dayName = date.toLocaleDateString([], { weekday: 'short' });
-                const cond = getWeatherDesc(daily.weather_code[i]);
+// ===== HELPERS =====
+function setHeroBg(icon) {
+    const bg = document.getElementById('heroBg');
+    const main = icon.slice(0, -1);
+    const map = {
+        '01': 'weather-bg-clear', '02': 'weather-bg-clear', '03': 'weather-bg-clouds',
+        '04': 'weather-bg-clouds', '09': 'weather-bg-rain', '10': 'weather-bg-rain',
+        '11': 'weather-bg-storm', '13': 'weather-bg-snow', '50': 'weather-bg-mist'
+    };
+    bg.className = 'hero-card-bg ' + (map[main] || 'weather-bg-clouds');
+}
 
-                const item = document.createElement('div');
-                item.className = 'forecast-item';
-                item.innerHTML = `
-                    <div class="item-time-info">
-                        <img src="https://openweathermap.org/img/wn/${cond.icon}.png" alt="icon" class="small-icon">
-                        <div>
-                            <span class="hour">${dayName}</span>
-                            <span class="condition">${cond.text}</span>
-                        </div>
-                    </div>
-                    <div class="divider"></div>
-                    <div class="item-temp">
-                        <span class="temp">${Math.round(daily.temperature_2m_max[i])}°</span>
-                    </div>
-                    <div class="item-stats">
-                        <span>Low: ${Math.round(daily.temperature_2m_min[i])}°</span>
-                        <span>UV: ${daily.uv_index_max[i]}</span>
-                    </div>
-                `;
-                UI.forecastList.appendChild(item);
-            }
-        } else {
-            // Render Hourly (Today or Tomorrow)
-            const startIndex = State.forecastTab === 'tomorrow' ? 24 : 0;
-            for (let i = startIndex; i < startIndex + 12; i++) {
-                if (!hourly.time[i]) break;
-                const timeStr = new Date(hourly.time[i]).toLocaleTimeString([], { hour: 'numeric' });
-                const cond = getWeatherDesc(hourly.weather_code[i]);
+function animateArc(arcId, dotId, sunriseTs, sunsetTs, color) {
+    const now = Date.now() / 1000;
+    const total = sunsetTs - sunriseTs;
+    const elapsed = Math.max(0, Math.min(now - sunriseTs, total));
+    const progress = elapsed / total;
+    const arcLen = 283;
+    const offset = arcLen - (progress * arcLen);
+    const arc = document.getElementById(arcId);
+    const dot = document.getElementById(dotId);
+    if (!arc || !dot) return;
+    arc.style.strokeDashoffset = offset;
+    // dot position on arc
+    const angle = Math.PI * progress;
+    const cx = 10 + 180 * Math.cos(Math.PI - angle);
+    const cy = 90 - 80 * Math.sin(angle);
+    dot.setAttribute('cx', cx);
+    dot.setAttribute('cy', cy);
+}
 
-                const item = document.createElement('div');
-                item.className = 'forecast-item';
-                item.innerHTML = `
-                    <div class="item-time-info">
-                        <img src="https://openweathermap.org/img/wn/${cond.icon}.png" alt="icon" class="small-icon">
-                        <div>
-                            <span class="hour">${timeStr}</span>
-                            <span class="condition">${cond.text}</span>
-                        </div>
-                    </div>
-                    <div class="divider"></div>
-                    <div class="item-temp">
-                        <span class="temp">${Math.round(hourly.temperature_2m[i])}°</span>
-                    </div>
-                    <div class="item-stats">
-                        <span>Wind: ${Math.round(hourly.wind_speed_10m[i])}${State.units === 'metric' ? 'km' : 'm'}</span>
-                        <span>Hum: ${hourly.relative_humidity_2m[i]}%</span>
-                    </div>
-                `;
-                UI.forecastList.appendChild(item);
-            }
-        }
-    }
+function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    const icon = document.getElementById('themeIcon');
+    icon.innerHTML = t === 'dark'
+        ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>'
+        : '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>';
+}
 
-    /**
-     * Event Listeners
-     */
-    function initListeners() {
-        UI.searchInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter' && UI.searchInput.value) {
-                searchCity(UI.searchInput.value);
-            }
-        });
+function applyUnit(u) {
+    document.querySelectorAll('.unit-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.unit === u);
+    });
+}
 
-        UI.themeToggle.addEventListener('click', () => {
-            State.theme = State.theme === 'light' ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', State.theme);
+function showLoading(v) {
+    document.getElementById('loadingOverlay').classList.toggle('hidden', !v);
+}
 
-            const icon = UI.themeToggle.querySelector('i');
-            const text = UI.themeToggle.querySelector('.toggle-text');
+function showError(msg) {
+    const t = document.getElementById('errorToast');
+    t.textContent = '⚠ ' + msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 4000);
+}
 
-            if (State.theme === 'dark') {
-                icon.setAttribute('data-lucide', 'moon');
-                text.textContent = 'Dark';
-            } else {
-                icon.setAttribute('data-lucide', 'sun');
-                text.textContent = 'Light';
-            }
-            lucide.createIcons();
-        });
-
-        // Geolocation
-        UI.geoBtn.addEventListener('click', () => {
-            if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition((pos) => {
-                    State.coords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-                    UI.locationDisplay.textContent = "My Location";
-                    fetchWeather(State.coords.lat, State.coords.lon);
-                }, () => alert("Could not get your location"));
-            } else {
-                alert("Geolocation not supported");
-            }
-        });
-
-        // Unit Toggle
-        UI.unitDropdown.addEventListener('click', () => {
-            State.units = State.units === 'metric' ? 'imperial' : 'metric';
-            // Sync text immediately
-            UI.unitText.textContent = State.units === 'metric' ? 'Celsius' : 'Fahrenheit';
-
-            // Re-fetch or at least update UI if we have data
-            if (State.coords) {
-                fetchWeather(State.coords.lat, State.coords.lon);
-            }
-        });
-
-        // Tab switches
-        document.querySelectorAll('.tab-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelector('.tab-btn.active').classList.remove('active');
-                btn.classList.add('active');
-                State.forecastTab = btn.dataset.tab;
-                renderForecast();
-            });
-        });
-
-        // Other interactive buttons (Alert placeholders)
-        document.querySelectorAll('.icon-btn, .btn-secondary, .user-profile').forEach(btn => {
-            btn.addEventListener('click', () => {
-                alert("Feature coming soon!");
-            });
-        });
-
-        // Menu Toggle
-        UI.menuBtn.addEventListener('click', () => {
-            alert("Menu clicked!");
-        });
-    }
-
-    /**
-     * Startup
-     */
-    function init() {
-        initListeners();
-        fetchWeather(State.coords.lat, State.coords.lon);
-    }
-
-    return { init };
-})();
-
-// Start the app
-document.addEventListener('DOMContentLoaded', App.init);
+function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
